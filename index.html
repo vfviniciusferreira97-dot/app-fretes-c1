@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#12151A">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>Controle de Fretes</title>
+<style>
+:root{--ink:#12151A;--paper:#F3F1EA;--card:#fff;--mut:#6B6F76;--ok:#2E7D32;--warn:#B26A00;--err:#B3261E;--line:#D9D6CC}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+header{background:var(--ink);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+header h1{font-size:17px;margin:0;flex:1}header small{color:#B9BCC2;font-size:12px;display:block;font-weight:400}
+header button{background:none;border:0;color:#fff;font-size:22px;padding:4px 8px}
+main{padding:14px;max-width:560px;margin:0 auto;padding-bottom:90px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.big{border:0;border-radius:14px;padding:18px 10px;font-size:16px;font-weight:600;background:var(--ink);color:#fff;text-align:center}
+.big small{display:block;font-weight:400;color:#B9BCC2;font-size:12px;margin-top:4px}
+.big.alt{background:#fff;color:var(--ink);border:1px solid var(--line)}.big.alt small{color:var(--mut)}
+label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+input,select,textarea{width:100%;font:inherit;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--ink)}
+.btn{width:100%;border:0;border-radius:12px;padding:15px;font-size:17px;font-weight:700;background:var(--ok);color:#fff;margin-top:16px}
+.btn.sec{background:#fff;color:var(--ink);border:1px solid var(--line)}.btn.red{background:var(--err)}
+.btn:disabled{opacity:.5}
+.row{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.row:last-child{border:0}.row b{white-space:nowrap}.mut{color:var(--mut)}
+.tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:99px;background:#EEE;color:#444;margin-left:6px}
+.tag.w{background:#FFF1D6;color:var(--warn)}.tag.e{background:#FBE0DE;color:var(--err)}.tag.o{background:#DDF0DE;color:var(--ok)}
+.msg{padding:12px;border-radius:10px;margin:10px 0;font-size:14px}
+.msg.ok{background:#DDF0DE}.msg.w{background:#FFF1D6}.msg.e{background:#FBE0DE}
+.big-num{font-size:26px;font-weight:700}
+.foto{border:2px dashed var(--line);border-radius:12px;padding:16px;text-align:center;color:var(--mut);background:#fff}
+.foto img{max-width:100%;border-radius:8px;display:block;margin:0 auto 8px}
+nav.bottom{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav.bottom button{flex:1;border:0;background:none;padding:12px 4px;font-size:12px;color:var(--mut)}nav.bottom button.on{color:var(--ink);font-weight:700}
+h2{font-size:15px;margin:4px 0 10px}.hide{display:none!important}
+textarea.code{font:12px/1.3 ui-monospace,Menlo,monospace;min-height:150px}
+</style>
+</head>
+<body>
+<header><h1 id="tit">Controle de Fretes<small id="sub"></small></h1><button id="bSync" title="Sincronizar" aria-label="Sincronizar">⟳</button></header>
+<main id="app"></main>
+<nav class="bottom hide" id="nav">
+  <button data-v="home" class="on">Início</button>
+  <button data-v="lista">Lançamentos</button>
+  <button data-v="admin" id="navAdmin" class="hide">Admin</button>
+  <button data-v="sair">Sair</button>
+</nav>
+<script src="config.js"></script>
+<script>
+'use strict';
+/* ===== utilidades ===== */
+const $ = (s, r = document) => r.querySelector(s);
+const CFG = window.APP_CFG;
+const R$ = n => (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const hojeISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const dBR = iso => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '';
+const uid = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : (Date.now().toString(36) + Math.random().toString(36).slice(2, 14))).slice(0, 32);
+function parseBR(v) { const s = String(v == null ? '' : v).replace(/[R$\s]/g, ''); if (!s) return NaN; return Number(s.indexOf(',') >= 0 ? s.replace(/\./g, '').replace(',', '.') : s); }
+const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
+
+/* ===== fila offline (IndexedDB) ===== */
+const DB = {
+  _db: null,
+  open() { return new Promise((res, rej) => { if (this._db) return res(this._db); const r = indexedDB.open('frete-app', 1); r.onupgradeneeded = () => r.result.createObjectStore('fila', { keyPath: 'id' }); r.onsuccess = () => { this._db = r.result; res(this._db); }; r.onerror = () => rej(r.error); }); },
+  async tx(modo, fn) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('fila', modo), s = t.objectStore('fila'); const out = fn(s); t.oncomplete = () => res(out && out.result !== undefined ? out.result : undefined); t.onerror = () => rej(t.error); }); },
+  put(it) { return this.tx('readwrite', s => s.put(it)); },
+  del(id) { return this.tx('readwrite', s => s.delete(id)); },
+  all() { return this.tx('readonly', s => s.getAll()); }
+};
+
+/* ===== servidor ===== */
+let SESSAO = { token: ls.get('token', ''), perfil: ls.get('perfil', '') };
+let LISTAS = ls.get('listas', null), CONF = ls.get('conf', {});
+async function api(payload, ms = 25000) {
+  if (!CFG.ENDPOINT || CFG.ENDPOINT.indexOf('http') !== 0) throw { rede: true, erro: 'Endereço do servidor não configurado.' };
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(CFG.ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ token: SESSAO.token }, payload)), signal: ctl.signal, redirect: 'follow' });
+    const j = await r.json();
+    return j;
+  } catch (e) { throw { rede: true, erro: 'Sem conexão com o servidor.' }; } finally { clearTimeout(t); }
+}
+
+/* ===== fila: enviar quando houver sinal ===== */
+let enviando = false;
+async function esvaziarFila() {
+  if (enviando || !SESSAO.token) return;
+  enviando = true;
+  try {
+    const itens = (await DB.all()).sort((a, b) => a.criado - b.criado);
+    for (const it of itens) {
+      if (it.estado === 'erro') continue;
+      let j;
+      try { j = await api({ action: 'salvar', tipo: it.tipo, id: it.id, dados: it.dados, foto: it.foto || undefined }, 60000); }
+      catch (e) { break; }   // sem rede: tenta de novo depois
+      if (j.ok) { await DB.del(it.id); if (j.numero) ls.set('ult_' + it.id, { numero: j.numero, aviso: j.aviso || '' }); }
+      else if (j.auth === false) { it.estado = 'erro'; it.erro = 'Código de acesso inválido. Saia e entre de novo.'; await DB.put(it); break; }
+      else if (j.fatal) { it.estado = 'erro'; it.erro = j.erro; await DB.put(it); }
+      else break;
+    }
+  } finally { enviando = false; }
+  atualizarSelo();
+}
+async function atualizarSelo() {
+  const n = (await DB.all()).length;
+  const b = $('#bSync'); if (b) { b.textContent = n ? '⟳ ' + n : '⟳'; b.style.color = n ? '#FFB74D' : '#fff'; }
+  const p = $('#pend'); if (p) mostrarPendentes();
+}
+setInterval(esvaziarFila, 60000);
+window.addEventListener('online', esvaziarFila);
+
+/* ===== formulários ===== */
+const FORMS = {
+  frete: { titulo: 'Novo frete', campos: [
+    { k: 'data', t: 'date', l: 'Data do serviço', req: 1 },
+    { k: 'contratante', t: 'select', l: 'Contratante (quem paga)', lista: 'contratantes', req: 1 },
+    { k: 'origem', t: 'text', l: 'Origem', ph: 'Ex.: Itirapina' },
+    { k: 'destino', t: 'text', l: 'Destino', ph: 'Ex.: Brotas' },
+    { k: 'carga', t: 'text', l: 'Equipamento / carga', ph: 'Ex.: 2 tratores com barrão' },
+    { k: 'km', t: 'dec', l: 'Km (se souber)' },
+    { k: 'valor', t: 'dec', l: 'Valor (R$)', req: 1 },
+    { k: 'obs', t: 'text', l: 'Observação' }] },
+  gasto: { titulo: 'Novo gasto', campos: [
+    { k: 'data', t: 'date', l: 'Data', req: 1 },
+    { k: 'valor', t: 'dec', l: 'Valor (R$)', req: 1 },
+    { k: 'categoria', t: 'select', l: 'Categoria', lista: 'categorias', req: 1 },
+    { k: 'veiculo', t: 'select', l: 'Veículo (se for de um)', lista: 'veiculos', opc: 1 },
+    { k: 'frete', t: 'text', l: 'Nº do frete (se for de um)', ph: 'Ex.: M-036' },
+    { k: 'fornecedor', t: 'text', l: 'Fornecedor / posto / loja' },
+    { k: 'forma', t: 'select', l: 'Forma de pagamento', lista: 'formas', opc: 1 },
+    { k: 'obs', t: 'text', l: 'Observação' }] },
+  recebimento: { titulo: 'Novo recebimento', campos: [
+    { k: 'data', t: 'date', l: 'Data do recebimento', req: 1 },
+    { k: 'valor', t: 'dec', l: 'Valor (R$)', req: 1 },
+    { k: 'cliente', t: 'select', l: 'Quem pagou', lista: 'contratantes', req: 1 },
+    { k: 'ref', t: 'text', l: 'Referente a', ph: 'Ex.: fechamento de outubro / frete M-030' },
+    { k: 'forma', t: 'select', l: 'Forma', lista: 'formas', opc: 1 },
+    { k: 'obs', t: 'text', l: 'Observação' }] },
+  abastecimento: { titulo: 'Novo abastecimento', campos: [
+    { k: 'data', t: 'date', l: 'Data', req: 1 },
+    { k: 'veiculo', t: 'select', l: 'Veículo', lista: 'veiculos', req: 1 },
+    { k: 'local', t: 'select', l: 'Onde abasteceu', lista: 'locais', req: 1 },
+    { k: 'litros', t: 'dec', l: 'Litros', req: 1 },
+    { k: 'preco', t: 'dec', l: 'Preço por litro (R$)', req: 1 },
+    { k: 'obs', t: 'text', l: 'Observação' }] }
+};
+const NOMES = { frete: 'Frete', gasto: 'Gasto', recebimento: 'Recebimento', abastecimento: 'Abastecimento' };
+let fotoAtual = null;
+
+function fotoObrigatoria(tipo, valor) {
+  if (tipo === 'frete') return CONF.FOTO_FRETE === 'sim';
+  if (tipo === 'recebimento') return CONF.FOTO_RECEBIMENTO === 'sim';
+  if (tipo === 'abastecimento') return CONF.FOTO_ABASTECIMENTO === 'sim';
+  if (tipo === 'gasto') { const l = CONF.FOTO_GASTO_ACIMA; return l !== '' && l !== undefined && valor > parseBR(l); }
+  return false;
+}
+function campoHTML(c) {
+  const id = 'f_' + c.k, req = c.req ? ' *' : '';
+  if (c.t === 'select') {
+    const itens = c.lista === 'contratantes' ? (LISTAS.contratantes || []).map(x => x.nome) : (LISTAS[c.lista] || []);
+    return `<label for="${id}">${esc(c.l)}${req}</label><select id="${id}"><option value="">Escolha…</option>${itens.map(x => `<option>${esc(x)}</option>`).join('')}</select>`;
+  }
+  if (c.t === 'date') return `<label for="${id}">${esc(c.l)}${req}</label><input id="${id}" type="date" value="${hojeISO()}" max="${hojeISO()}">`;
+  if (c.t === 'dec') return `<label for="${id}">${esc(c.l)}${req}</label><input id="${id}" inputmode="decimal" autocomplete="off" placeholder="0,00">`;
+  return `<label for="${id}">${esc(c.l)}${req}</label><input id="${id}" type="text" autocomplete="off" placeholder="${esc(c.ph || '')}">`;
+}
+function telaForm(tipo) {
+  if (!LISTAS) { return aviso('Abra o app com internet uma vez para carregar as listas.', 'w') + btnVoltar(); }
+  const F = FORMS[tipo]; fotoAtual = null;
+  $('#app').innerHTML = `<div class="card"><h2>${F.titulo}</h2>${F.campos.map(campoHTML).join('')}
+    <label>Foto ${tipo === 'frete' ? '(canhoto ou mensagem)' : tipo === 'abastecimento' ? '(bomba ou nota)' : '(comprovante)'}<span id="fObrig"></span></label>
+    <div class="foto" id="fotoBox"><span id="fotoTxt">Toque para tirar ou escolher a foto</span></div>
+    <input id="fotoIn" type="file" accept="image/*" capture="environment" class="hide">
+    ${tipo === 'abastecimento' ? '<div class="msg" id="totAbs">Total: R$ 0,00</div>' : ''}
+    <div id="erroForm"></div>
+    <button class="btn" id="bSalvar">Salvar</button>
+    <button class="btn sec" id="bCancelar">Cancelar</button></div>`;
+  $('#fotoBox').onclick = () => $('#fotoIn').click();
+  $('#fotoIn').onchange = async e => { const f = e.target.files[0]; if (!f) return; $('#fotoTxt').textContent = 'Preparando foto…'; try { fotoAtual = await comprimir(f); $('#fotoBox').innerHTML = `<img src="data:${fotoAtual.mime};base64,${fotoAtual.b64}" alt="foto"><span>Toque para trocar</span>`; } catch (x) { $('#fotoTxt').textContent = 'Não consegui ler a foto. Tente de novo.'; } };
+  const refreshObrig = () => { const v = parseBR(($('#f_valor') || {}).value); $('#fObrig').textContent = fotoObrigatoria(tipo, v) ? ' *' : ' (opcional)'; };
+  refreshObrig(); const iv = $('#f_valor'); if (iv) iv.oninput = refreshObrig;
+  if (tipo === 'abastecimento') { const calc = () => { const t = parseBR($('#f_litros').value) * parseBR($('#f_preco').value); $('#totAbs').textContent = 'Total: ' + R$(isNaN(t) ? 0 : t); }; $('#f_litros').oninput = calc; $('#f_preco').oninput = calc; }
+  $('#bCancelar').onclick = () => ir('home');
+  $('#bSalvar').onclick = () => salvarForm(tipo);
+}
+function comprimir(file) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const max = 1400, k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      const d = c.toDataURL('image/jpeg', 0.72); res({ mime: 'image/jpeg', b64: d.split(',')[1] });
+    };
+    img.onerror = rej; img.src = url;
+  });
+}
+async function salvarForm(tipo) {
+  const F = FORMS[tipo], dados = {}, erros = [];
+  F.campos.forEach(c => {
+    let v = ($('#f_' + c.k).value || '').trim();
+    if (c.req && !v) erros.push(c.l + ' é obrigatório.');
+    if (c.t === 'dec' && v) { const n = parseBR(v); if (isNaN(n)) erros.push(c.l + ' inválido.'); else v = n; }
+    if (v !== '') dados[c.k] = v;
+  });
+  if (tipo === 'abastecimento' && dados.litros > 0 && dados.preco > 0) dados.valor = Math.round(dados.litros * dados.preco * 100) / 100;
+  if (fotoObrigatoria(tipo, dados.valor) && !fotoAtual) erros.push('Tire a foto do comprovante.');
+  if (dados.data && dados.data > hojeISO()) erros.push('A data não pode ser no futuro.');
+  if (erros.length) { $('#erroForm').innerHTML = aviso(erros.join('<br>'), 'e'); return; }
+  $('#bSalvar').disabled = true;
+  const item = { id: uid(), tipo, dados, foto: fotoAtual, criado: Date.now(), estado: 'novo' };
+  await DB.put(item);
+  telaSalvo(item);
+  esvaziarFila();
+}
+function montarMensagem(d) {
+  const modelo = CONF.MSG_GRUPO_MODELO || 'Transporte {carga}\n{origem}/{destino}\n$ {valor}';
+  const v = Number(d.valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return modelo.replace('{carga}', d.carga || '').replace('{origem}', d.origem || '').replace('{destino}', d.destino || '').replace('{valor}', v).replace('{data}', dBR(d.data))
+    .replace(/\n\/\n/g, '\n').replace(/^\/|\/$/gm, '').replace(/\n{2,}/g, '\n').trim();
+}
+function telaSalvo(item) {
+  const ehFrete = item.tipo === 'frete';
+  $('#app').innerHTML = `<div class="card"><div class="msg ok"><b>${NOMES[item.tipo]} salvo no aparelho.</b><br><span class="mut">Se estiver sem sinal, ele é enviado sozinho quando voltar.</span></div>
+    ${ehFrete ? `<button class="btn sec" id="bGrupo">Enviar no grupo do WhatsApp</button>` : ''}
+    <button class="btn" id="bOutro">Lançar outro ${NOMES[item.tipo].toLowerCase()}</button>
+    <button class="btn sec" id="bInicio">Voltar ao início</button></div>`;
+  if (ehFrete) $('#bGrupo').onclick = async () => {
+    const texto = montarMensagem(item.dados);
+    try {
+      if (navigator.share) {
+        const dados = { text: texto };
+        if (item.foto) { const bin = atob(item.foto.b64), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); const f = new File([arr], 'frete.jpg', { type: 'image/jpeg' }); if (navigator.canShare && navigator.canShare({ files: [f] })) dados.files = [f]; }
+        await navigator.share(dados);
+      } else window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank');
+    } catch (e) { /* cancelado pelo usuário */ }
+  };
+  $('#bOutro').onclick = () => telaForm(item.tipo);
+  $('#bInicio').onclick = () => ir('home');
+}
+
+/* ===== telas ===== */
+function aviso(t, k) { return `<div class="msg ${k}">${t}</div>`; }
+function btnVoltar() { return '<button class="btn sec" onclick="ir(\'home\')">Voltar</button>'; }
+async function mostrarPendentes() {
+  const el = $('#pend'); if (!el) return;
+  const its = await DB.all();
+  if (!its.length) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="card"><h2>Aguardando envio (${its.length})</h2>` + its.map(i => `<div class="row"><span>${NOMES[i.tipo]} · ${dBR(i.dados.data)} · ${R$(i.dados.valor)}${i.estado === 'erro' ? `<br><span class="tag e">${esc(i.erro)}</span>` : ''}</span>${i.estado === 'erro' ? `<button class="btn sec" style="width:auto;margin:0;padding:6px 10px;font-size:13px" data-del="${i.id}">Descartar</button>` : '<span class="tag w">na fila</span>'}</div>`).join('') + '</div>';
+  el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { await DB.del(b.dataset.del); atualizarSelo(); });
+}
+async function telaHome() {
+  $('#app').innerHTML = `<div id="pend"></div>
+    <div class="grid"><button class="big" data-f="frete">+ Frete<small>serviço feito</small></button><button class="big" data-f="gasto">+ Gasto<small>diesel, pedágio, peças…</small></button>
+    <button class="big alt" data-f="recebimento">+ Recebimento<small>dinheiro que entrou</small></button><button class="big alt" data-f="abastecimento">+ Abastecimento<small>litros e preço</small></button></div>
+    <div class="card" style="margin-top:12px" id="resumoBox"><h2>Mês atual</h2><span class="mut">Carregando…</span></div>`;
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => telaForm(b.dataset.f));
+  mostrarPendentes();
+  const mes = hojeISO().slice(0, 7);
+  let r = ls.get('resumo_' + mes, null), vel = false;
+  try { const j = await api({ action: 'resumo', mes }); if (j.ok) { r = j; ls.set('resumo_' + mes, j); } else if (j.auth === false) return sair(true); } catch (e) { vel = true; }
+  if (!$('#resumoBox')) return;
+  if (!r) { $('#resumoBox').innerHTML = '<h2>Mês atual</h2><span class="mut">Sem conexão. O resumo aparece quando houver sinal.</span>'; return; }
+  const pc = Object.keys(r.fretes.porContratante).map(k => `<div class="row"><span>${esc(k)}</span><b>${R$(r.fretes.porContratante[k])}</b></div>`).join('');
+  $('#resumoBox').innerHTML = `<h2>${r.mes.split('-').reverse().join('/')} ${vel ? '<span class="tag w">sem conexão: dados antigos</span>' : ''}</h2>
+    <div class="grid"><div><span class="mut">Fretes (${r.fretes.qtd})</span><div class="big-num">${R$(r.fretes.total)}</div></div><div><span class="mut">Gastos (${r.gastos.qtd})</span><div class="big-num">${R$(r.gastos.total)}</div></div>
+    <div><span class="mut">Recebido (${r.recebimentos.qtd})</span><div class="big-num">${R$(r.recebimentos.total)}</div></div><div><span class="mut">Diesel (${r.abastecimentos.litros} L)</span><div class="big-num">${R$(r.abastecimentos.total)}</div></div></div>
+    ${pc ? '<div style="margin-top:10px">' + pc + '</div>' : ''}`;
+}
+let tipoLista = 'frete';
+async function telaLista() {
+  $('#app').innerHTML = `<div class="grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:10px">${Object.keys(NOMES).map(t => `<button class="btn ${t === tipoLista ? '' : 'sec'}" style="margin:0;padding:10px 2px;font-size:12px" data-t="${t}">${NOMES[t]}</button>`).join('')}</div><div id="itens" class="card"><span class="mut">Carregando…</span></div>`;
+  document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tipoLista = b.dataset.t; telaLista(); });
+  const mes = hojeISO().slice(0, 7);
+  let j; try { j = await api({ action: 'listar', tipo: tipoLista, mes }); } catch (e) { $('#itens').innerHTML = aviso('Sem conexão com o servidor.', 'w'); return; }
+  if (!j.ok) { $('#itens').innerHTML = aviso(esc(j.erro), 'e'); return; }
+  if (!j.itens.length) { $('#itens').innerHTML = '<span class="mut">Nada lançado neste mês.</span>'; return; }
+  $('#itens').innerHTML = j.itens.map(i => {
+    const desc = tipoLista === 'frete' ? `${esc(i.numero)} · ${esc(i.contratante)}<br><span class="mut">${esc(i.carga || '')} ${i.origem ? '· ' + esc(i.origem) + ' > ' + esc(i.destino || '') : ''}</span>` : tipoLista === 'gasto' ? `${esc(i.categoria)}<br><span class="mut">${esc(i.fornecedor || i.veiculo || '')}</span>` : tipoLista === 'recebimento' ? `${esc(i.cliente)}<br><span class="mut">${esc(i.ref || '')}</span>` : `${esc(i.veiculo)} · ${i.litros} L<br><span class="mut">${esc(i.local)}</span>`;
+    const st = i.status === 'Cancelado' ? '<span class="tag e">cancelado</span>' : i.status === 'A conferir' ? '<span class="tag w">a conferir</span>' : '';
+    return `<div class="row"><span>${dBR(i.data)} · ${desc} ${st}${i.status !== 'Cancelado' ? `<br><a href="#" data-c="${esc(i.id)}" style="font-size:12px;color:var(--err)">cancelar</a>` : ''}</span><b>${R$(i.valor)}</b></div>`;
+  }).join('');
+  document.querySelectorAll('[data-c]').forEach(a => a.onclick = async e => {
+    e.preventDefault(); const motivo = prompt('Por que cancelar este lançamento?'); if (motivo === null) return;
+    try { const r = await api({ action: 'cancelar', tipo: tipoLista, id: a.dataset.c, motivo }); if (r.ok) telaLista(); else alert(r.erro); } catch (x) { alert('Sem conexão. Tente de novo.'); }
+  });
+}
+/* ----- admin ----- */
+async function telaAdmin() {
+  $('#app').innerHTML = `<div class="card"><h2>Exportar dados</h2><p class="mut" style="margin-top:0">Baixa um arquivo CSV de cada tipo, com tudo (inclusive cancelados). É o arquivo que vai para a planilha.</p>
+    <div class="grid">${Object.keys(NOMES).map(t => `<button class="btn sec" style="margin:0" data-x="${t}">${NOMES[t]}</button>`).join('')}</div></div>
+    <div class="card"><h2>Importar do WhatsApp ou carga inicial</h2>
+    <label>Tipo</label><select id="iTipo">${Object.keys(NOMES).map(t => `<option value="${t}">${NOMES[t]}</option>`).join('')}</select>
+    <label>Origem dos dados</label><select id="iFonte"><option value="wpp">WhatsApp (confere duplicados, entra “a conferir”)</option><option value="carga">Carga inicial (grava como está)</option></select>
+    <label>Linhas (JSON gerado pelo Claude)</label><textarea id="iJson" class="code" placeholder='[{"data":"2026-11-24","contratante":"MIGRAR","valor":3680}]'></textarea>
+    <div id="iRes"></div><button class="btn" id="bImp">Importar</button></div>`;
+  document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => exportarCSV(b.dataset.x));
+  $('#bImp').onclick = async () => {
+    let linhas; try { linhas = JSON.parse($('#iJson').value); if (!Array.isArray(linhas)) throw 0; } catch (e) { $('#iRes').innerHTML = aviso('O texto não é uma lista JSON válida.', 'e'); return; }
+    $('#bImp').disabled = true; $('#iRes').innerHTML = aviso('Importando…', 'w');
+    try {
+      const j = await api({ action: 'importar', tipo: $('#iTipo').value, fonte: $('#iFonte').value, linhas }, 90000);
+      if (!j.ok) $('#iRes').innerHTML = aviso(esc(j.erro), 'e');
+      else $('#iRes').innerHTML = aviso(`<b>${j.criados} criados</b>${j.aconferir ? ` (${j.aconferir} a conferir)` : ''}. ${j.duplicados.length} repetidos ignorados${j.duplicados.length ? ': ' + j.duplicados.slice(0, 8).map(d => `linha ${d.linha} = ${esc(d.igualA)}`).join('; ') : ''}. ${j.erros.length} com erro${j.erros.length ? ': ' + j.erros.slice(0, 8).map(d => `linha ${d.linha}: ${esc(d.erro)}`).join('; ') : ''}.`, j.erros.length ? 'w' : 'ok');
+    } catch (e) { $('#iRes').innerHTML = aviso('Sem conexão. Nada foi importado; tente de novo.', 'e'); }
+    $('#bImp').disabled = false;
+  };
+}
+async function exportarCSV(tipo) {
+  let j; try { j = await api({ action: 'exportar', tipo }, 60000); } catch (e) { alert('Sem conexão.'); return; }
+  if (!j.ok) { alert(j.erro); return; }
+  const campos = j.campos[tipo], linhas = j.dados[tipo];
+  const cel = v => { const s = String(v == null ? '' : v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const csv = '﻿' + [campos.join(';')].concat(linhas.map(l => campos.map(c => cel(l[c])).join(';'))).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = tipo + '_' + hojeISO() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+}
+function telaLogin(msg) {
+  $('#nav').classList.add('hide');
+  $('#app').innerHTML = `<div class="card"><h2>Entrar</h2><p class="mut" style="margin-top:0">Digite o código de acesso que você recebeu.</p>
+    ${msg ? aviso(msg, 'e') : ''}<label>Código de acesso</label><input id="tok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="btn" id="bEntrar">Entrar</button><div id="erroLogin"></div></div>`;
+  $('#bEntrar').onclick = async () => {
+    const t = $('#tok').value.trim(); if (!t) return;
+    $('#bEntrar').disabled = true; SESSAO.token = t;
+    try {
+      const j = await api({ action: 'ping' });
+      if (!j.ok) { SESSAO.token = ''; $('#bEntrar').disabled = false; $('#erroLogin').innerHTML = aviso(esc(j.erro || 'Código inválido.'), 'e'); return; }
+      SESSAO.perfil = j.perfil; ls.set('token', t); ls.set('perfil', j.perfil);
+      await carregarListas(); iniciar();
+    } catch (e) { SESSAO.token = ''; $('#bEntrar').disabled = false; $('#erroLogin').innerHTML = aviso('Sem conexão. Entre quando tiver sinal.', 'w'); }
+  };
+}
+async function carregarListas() {
+  try { const j = await api({ action: 'listas' }); if (j.ok) { LISTAS = j.listas; CONF = j.config; ls.set('listas', LISTAS); ls.set('conf', CONF); } } catch (e) {}
+}
+function sair(forcado) { ls.del('token'); ls.del('perfil'); SESSAO = { token: '', perfil: '' }; telaLogin(forcado ? 'Código inválido ou trocado. Entre de novo.' : ''); }
+function ir(v) {
+  document.querySelectorAll('nav.bottom button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  if (v === 'home') telaHome(); else if (v === 'lista') telaLista(); else if (v === 'admin') telaAdmin(); else if (v === 'sair') { if (confirm('Sair deste aparelho?')) sair(); else ir('home'); }
+}
+function iniciar() {
+  $('#nav').classList.remove('hide'); $('#navAdmin').classList.toggle('hide', SESSAO.perfil !== 'admin');
+  ir('home'); esvaziarFila(); atualizarSelo(); carregarListas();
+}
+document.querySelectorAll('nav.bottom button').forEach(b => b.onclick = () => ir(b.dataset.v));
+$('#bSync').onclick = () => { esvaziarFila(); carregarListas(); };
+$('#tit').firstChild.textContent = CFG.NOME; $('#sub').textContent = CFG.SUBTITULO + ' · ' + CFG.VERSAO; document.title = CFG.NOME;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (SESSAO.token) iniciar(); else telaLogin();
+</script>
+</body>
+</html>
