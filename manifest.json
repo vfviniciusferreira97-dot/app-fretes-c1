@@ -1,6 +1,6 @@
 {
-  "name": "Controle de Fretes",
-  "short_name": "Fretes",
+"name": "Painel de Gestão",
+"short_name": "Painel",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
