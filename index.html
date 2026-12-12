@@ -309,7 +309,7 @@ function htmlAderencia(r, mes) {
   const abertos = r.abertos.filter(a => a.vencido > 0 || a.freteMes > 0).map(a => `<tr><td>${esc(a.nome)}</td><td>${R$(a.vencido)}</td><td>${R$(a.freteMes)}</td><td><b>${R$(a.total)}</b></td></tr>`).join('');
   return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Aderência de fretes</h2><select id="selMes" style="width:auto;padding:8px">${opts}</select></div>
     <div class="mut" style="font-size:13px;margin-top:4px">${nomeMes(r.mes)}${r.dia ? ' · até ' + dBR(r.ref) : ''}</div>
-    <div class="big-num" style="margin-top:10px">${R$(t.acum)}</div><div class="mut" style="font-size:13px">${t.meta ? 'de ' + R$(t.meta) + ' de meta no mês' : 'meta do mês ainda não definida'} · ${t.qtd} fretes</div>
+    <div class="big-num" style="margin-top:10px">${R$(t.acum)}</div><div class="mut" style="font-size:13px">${t.meta ? 'de ' + R$(t.meta) + ' de meta de frete' + (t.fixos ? ' (meta geral ' + R$(t.metaGeral) + ' − fixos ' + R$(t.fixos) + ')' : ' no mês') : 'meta do mês ainda não definida'} · ${t.qtd} fretes</div>
     ${t.meta ? `<div class="bar"><i class="${barRitmo(t.aderMes)}" style="width:${Math.round(prog * 100)}%"></i><u style="left:${Math.round(esp * 100)}%" title="onde deveria estar hoje"></u></div><div class="foot" style="margin:0">A linha preta é onde estaria no ritmo da meta (dia ${r.dia} de ${r.diasMes}).</div>` : ''}</div>
     <div class="kpis">
       <div class="kpi"><small>Ritmo do mês</small><b class="${cl}">${pct(t.aderMes)}</b><span>${t.meta ? 'projeção ' + R$(t.ritmo) : '—'}</span></div>
