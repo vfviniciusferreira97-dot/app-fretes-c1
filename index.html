@@ -305,7 +305,7 @@ async function telaPainel(sub) {
 function htmlAderencia(r, mes) {
   const t = r.total, cl = clsRitmo(t.aderMes), esp = r.diasMes ? Math.min(1, r.dia / r.diasMes) : 0, prog = t.meta ? Math.min(1, t.acum / t.meta) : 0;
   const opts = mesesOpcoes().map(m => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('');
-  const linhas = r.linhas.filter(l => l.acum > 0 || l.meta > 0).map(l => `<tr><td>${esc(l.nome)}</td><td>${R$(l.acum)}</td><td>${l.meta ? R$(l.meta) : '—'}</td><td class="${clsRitmo(l.aderMes)}"><b>${pct(l.aderMes)}</b></td></tr>`).join('');
+  const linhas = r.linhas.filter(l => l.acum > 0 || l.meta > 0).map(l => `<tr><td>${esc(l.nome)}</td><td>${R$(l.acum)}</td><td>${l.meta ? R$(l.meta) : '—'}</td><td class="${clsRitmo(l.aderMes)}"><b>${l.aderMes == null ? R$(l.ritmo) : pct(l.aderMes)}</b></td></tr>`).join('');
   const abertos = r.abertos.filter(a => a.vencido > 0 || a.freteMes > 0).map(a => `<tr><td>${esc(a.nome)}</td><td>${R$(a.vencido)}</td><td>${R$(a.freteMes)}</td><td><b>${R$(a.total)}</b></td></tr>`).join('');
   return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Aderência de fretes</h2><select id="selMes" style="width:auto;padding:8px">${opts}</select></div>
     <div class="mut" style="font-size:13px;margin-top:4px">${nomeMes(r.mes)}${r.dia ? ' · até ' + dBR(r.ref) : ''}</div>
@@ -316,7 +316,7 @@ function htmlAderencia(r, mes) {
       <div class="kpi"><small>Falta para a meta</small><b>${t.deficit == null ? '—' : R$(t.deficit)}</b><span>${t.meta ? 'meta diária ' + R$(t.metaDia) : ''}</span></div>
       <div class="kpi"><small>Último dia lançado</small><b>${R$(t.dia)}</b><span>${r.ultimoDia ? dBR(r.ultimoDia) + ' · ' + pct(t.aderDia) + ' da meta diária' : 'sem fretes no período'}</span></div>
       <div class="kpi"><small>Meta diária</small><b>${t.meta ? R$(t.metaDia) : '—'}</b><span>${t.meta ? 'meta ÷ ' + r.diasMes + ' dias' : ''}</span></div></div>
-    <div class="card"><h2>Por contratante</h2><table class="t"><tr><th>Contratante</th><th>Produção</th><th>Meta</th><th>Ritmo</th></tr>${linhas || '<tr><td colspan="4" class="mut">Sem fretes no mês.</td></tr>'}</table>
+    <div class="card"><h2>Por contratante</h2><table class="t"><tr><th>Contratante</th><th>Produção</th><th>Meta</th><th>Ritmo (projeção)</th></tr>${linhas || '<tr><td colspan="4" class="mut">Sem fretes no mês.</td></tr>'}</table>
     <div class="foot">Verde: ritmo de 95% ou mais da meta. Amarelo: 80% a 95%. Vermelho: abaixo de 80%. Produção = frete executado lançado no app.</div></div>
     <div class="card"><h2>Recebimentos em aberto</h2><table class="t"><tr><th>Contratante</th><th>Saldo pendente</th><th>Frete do mês</th><th>Total</th></tr>${abertos}
     <tr class="tot"><td>Total</td><td>${R$(r.totalVencido)}</td><td>${R$(t.acum)}</td><td>${R$(r.totalAberto)}</td></tr></table>
