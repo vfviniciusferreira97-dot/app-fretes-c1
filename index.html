@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#12151A">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
-<title>Controle de Fretes</title>
+<title>Painel de Gestão</title>
 <style>
 :root{--ink:#12151A;--paper:#F3F1EA;--card:#fff;--mut:#6B6F76;--ok:#2E7D32;--warn:#B26A00;--err:#B3261E;--line:#D9D6CC}
 *{box-sizing:border-box}
@@ -37,15 +37,22 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--ink)}
 .foto img{max-width:100%;border-radius:8px;display:block;margin:0 auto 8px}
 nav.bottom{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
 nav.bottom button{flex:1;border:0;background:none;padding:12px 4px;font-size:12px;color:var(--mut)}nav.bottom button.on{color:var(--ink);font-weight:700}
+.pills{display:flex;gap:8px;margin-bottom:12px;overflow-x:auto}.pills button{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:99px;padding:9px 16px;font-size:14px;white-space:nowrap}.pills button.on{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:700}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}.kpi small{display:block;font-size:11px;letter-spacing:.03em;text-transform:uppercase;color:var(--mut)}.kpi b{display:block;font-size:20px;margin-top:4px}.kpi span{font-size:12px;color:var(--mut)}
+.bar{position:relative;height:14px;background:#EAE7DD;border-radius:99px;margin:12px 0 4px;overflow:visible}.bar i{display:block;height:100%;border-radius:99px;background:var(--ok)}.bar i.w{background:#D69A1F}.bar i.e{background:var(--err)}.bar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.c-ok{color:var(--ok)}.c-warn{color:var(--warn)}.c-err{color:var(--err)}
+table.t{width:100%;border-collapse:collapse;font-size:12px}table.t th{font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:var(--mut);text-align:right;padding:6px 4px;border-bottom:1px solid var(--line)}table.t th:first-child,table.t td:first-child{text-align:left}table.t td{padding:8px 3px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}table.t tr.tot td{font-weight:700;background:var(--paper)}
+.foot{font-size:12px;color:var(--mut);margin:6px 2px 14px}
 h2{font-size:15px;margin:4px 0 10px}.hide{display:none!important}
 textarea.code{font:12px/1.3 ui-monospace,Menlo,monospace;min-height:150px}
 </style>
 </head>
 <body>
-<header><h1 id="tit">Controle de Fretes<small id="sub"></small></h1><button id="bSync" title="Sincronizar" aria-label="Sincronizar">⟳</button></header>
+<header><h1 id="tit">Painel de Gestão<small id="sub"></small></h1><button id="bSync" title="Sincronizar" aria-label="Sincronizar">⟳</button></header>
 <main id="app"></main>
 <nav class="bottom hide" id="nav">
   <button data-v="home" class="on">Início</button>
+  <button data-v="painel">Painel</button>
   <button data-v="lista">Lançamentos</button>
   <button data-v="admin" id="navAdmin" class="hide">Admin</button>
   <button data-v="sair">Sair</button>
@@ -273,6 +280,73 @@ async function telaHome() {
     <div><span class="mut">Recebido (${r.recebimentos.qtd})</span><div class="big-num">${R$(r.recebimentos.total)}</div></div><div><span class="mut">Diesel (${r.abastecimentos.litros} L)</span><div class="big-num">${R$(r.abastecimentos.total)}</div></div></div>
     ${pc ? '<div style="margin-top:10px">' + pc + '</div>' : ''}`;
 }
+
+/* ===== painel de gestão ===== */
+const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const nomeMes = ym => { const [a, m] = String(ym).split('-'); return (MESES[Number(m) - 1] || ym) + '/' + a; };
+const pct = x => (x == null || !isFinite(x)) ? '—' : Math.round(x * 100) + '%';
+const clsRitmo = x => x == null ? '' : x >= 0.95 ? 'c-ok' : x >= 0.8 ? 'c-warn' : 'c-err';
+const barRitmo = x => x == null ? '' : x >= 0.95 ? '' : x >= 0.8 ? 'w' : 'e';
+const mil = v => { const a = Math.abs(v); return (v < 0 ? '−' : '') + (a >= 1000 ? Math.round(a / 1000) + ' mil' : Math.round(a)); };
+const dHora = t => t ? dBR(t) + ' ' + String(t).slice(11, 16) : '';
+function mesesOpcoes() { const o = [], d = new Date(); d.setDate(1); for (let i = 0; i < 4; i++) { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); o.push(x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2)); } return o; }
+async function telaPainel(sub) {
+  sub = sub || ls.get('painelSub', 'ader'); ls.set('painelSub', sub);
+  const mes = ls.get('painelMes', '') || hojeISO().slice(0, 7);
+  $('#app').innerHTML = `<div class="pills"><button data-s="ader" class="${sub === 'ader' ? 'on' : ''}">Aderência</button><button data-s="fluxo" class="${sub === 'fluxo' ? 'on' : ''}">Fluxo projetado</button></div><div id="pBox"><div class="card"><span class="mut">Carregando…</span></div></div>`;
+  document.querySelectorAll('.pills [data-s]').forEach(b => b.onclick = () => telaPainel(b.dataset.s));
+  let r = ls.get('painel_' + mes, null), vel = false;
+  try { const j = await api({ action: 'painel', mes }); if (j.ok) { r = j; ls.set('painel_' + mes, j); } else if (j.auth === false) return sair(true); } catch (e) { vel = true; }
+  if (!$('#pBox')) return;
+  if (!r) { $('#pBox').innerHTML = aviso('Sem conexão. O painel aparece quando houver sinal.', 'w'); return; }
+  $('#pBox').innerHTML = (vel ? aviso('Sem conexão: mostrando os últimos dados salvos neste aparelho.', 'w') : '') + (sub === 'fluxo' ? htmlFluxo(r) : htmlAderencia(r, mes));
+  const sel = $('#selMes'); if (sel) sel.onchange = () => { ls.set('painelMes', sel.value); telaPainel('ader'); };
+}
+function htmlAderencia(r, mes) {
+  const t = r.total, cl = clsRitmo(t.aderMes), esp = r.diasMes ? Math.min(1, r.dia / r.diasMes) : 0, prog = t.meta ? Math.min(1, t.acum / t.meta) : 0;
+  const opts = mesesOpcoes().map(m => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('');
+  const linhas = r.linhas.filter(l => l.acum > 0 || l.meta > 0).map(l => `<tr><td>${esc(l.nome)}</td><td>${R$(l.acum)}</td><td>${l.meta ? R$(l.meta) : '—'}</td><td class="${clsRitmo(l.aderMes)}"><b>${pct(l.aderMes)}</b></td></tr>`).join('');
+  const abertos = r.abertos.filter(a => a.vencido > 0 || a.freteMes > 0).map(a => `<tr><td>${esc(a.nome)}</td><td>${R$(a.vencido)}</td><td>${R$(a.freteMes)}</td><td><b>${R$(a.total)}</b></td></tr>`).join('');
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0">Aderência de fretes</h2><select id="selMes" style="width:auto;padding:8px">${opts}</select></div>
+    <div class="mut" style="font-size:13px;margin-top:4px">${nomeMes(r.mes)}${r.dia ? ' · até ' + dBR(r.ref) : ''}</div>
+    <div class="big-num" style="margin-top:10px">${R$(t.acum)}</div><div class="mut" style="font-size:13px">${t.meta ? 'de ' + R$(t.meta) + ' de meta no mês' : 'meta do mês ainda não definida'} · ${t.qtd} fretes</div>
+    ${t.meta ? `<div class="bar"><i class="${barRitmo(t.aderMes)}" style="width:${Math.round(prog * 100)}%"></i><u style="left:${Math.round(esp * 100)}%" title="onde deveria estar hoje"></u></div><div class="foot" style="margin:0">A linha preta é onde estaria no ritmo da meta (dia ${r.dia} de ${r.diasMes}).</div>` : ''}</div>
+    <div class="kpis">
+      <div class="kpi"><small>Ritmo do mês</small><b class="${cl}">${pct(t.aderMes)}</b><span>${t.meta ? 'projeção ' + R$(t.ritmo) : '—'}</span></div>
+      <div class="kpi"><small>Falta para a meta</small><b>${t.deficit == null ? '—' : R$(t.deficit)}</b><span>${t.meta ? 'meta diária ' + R$(t.metaDia) : ''}</span></div>
+      <div class="kpi"><small>Último dia lançado</small><b>${R$(t.dia)}</b><span>${r.ultimoDia ? dBR(r.ultimoDia) + ' · ' + pct(t.aderDia) + ' da meta diária' : 'sem fretes no período'}</span></div>
+      <div class="kpi"><small>Meta diária</small><b>${t.meta ? R$(t.metaDia) : '—'}</b><span>${t.meta ? 'meta ÷ ' + r.diasMes + ' dias' : ''}</span></div></div>
+    <div class="card"><h2>Por contratante</h2><table class="t"><tr><th>Contratante</th><th>Produção</th><th>Meta</th><th>Ritmo</th></tr>${linhas || '<tr><td colspan="4" class="mut">Sem fretes no mês.</td></tr>'}</table>
+    <div class="foot">Verde: ritmo de 95% ou mais da meta. Amarelo: 80% a 95%. Vermelho: abaixo de 80%. Produção = frete executado lançado no app.</div></div>
+    <div class="card"><h2>Recebimentos em aberto</h2><table class="t"><tr><th>Contratante</th><th>Saldo pendente</th><th>Frete do mês</th><th>Total</th></tr>${abertos}
+    <tr class="tot"><td>Total</td><td>${R$(r.totalVencido)}</td><td>${R$(t.acum)}</td><td>${R$(r.totalAberto)}</td></tr></table>
+    <div class="foot">Saldo pendente de fechamentos anteriores${r.vencidoBaseData ? ', informado em ' + dBR(r.vencidoBaseData) : ''}; cada recebimento lançado depois dessa data já é abatido. O frete do mês é faturado no início do mês seguinte.</div></div>
+    ${r.publicado.em ? `<div class="foot">Metas e saldos publicados em ${dHora(r.publicado.em)}${r.publicado.por ? ' por ' + esc(r.publicado.por) : ''}.</div>` : ''}`;
+}
+function htmlFluxo(r) {
+  const f = r.fluxo;
+  if (!f || !f.meses || !f.meses.length) return aviso('O fluxo projetado ainda não foi publicado.', 'w');
+  const a = f.resumo || {}, ms = f.meses;
+  const W = 340, H = 170, pl = 6, base = 140, top = 14, max = Math.max(1, ...ms.map(m => Math.max(m.entradas, m.saidas))), bw = Math.floor((W - pl * 2) / ms.length), pw = Math.max(6, Math.floor((bw - 8) / 2));
+  const barras = ms.map((m, i) => { const x = pl + i * bw + 4, he = Math.round((m.entradas / max) * (base - top)), hs = Math.round((m.saidas / max) * (base - top));
+    return `<rect x="${x}" y="${base - he}" width="${pw}" height="${he}" rx="2" fill="#2E7D32"/><rect x="${x + pw + 2}" y="${base - hs}" width="${pw}" height="${hs}" rx="2" fill="#C0504D"/><text x="${x + pw}" y="${base + 14}" font-size="9" text-anchor="middle" fill="#6B6F76">${esc(nomeMes(m.mes).slice(0, 3))}/${m.mes.slice(2, 4)}</text>`; }).join('');
+  const linhas = ms.map(m => `<tr><td>${esc(nomeMes(m.mes).slice(0, 3))}/${m.mes.slice(2, 4)}</td><td>${R$(m.entradas)}</td><td>${R$(m.saidas)}</td><td class="${m.resultado < 0 ? 'c-err' : 'c-ok'}"><b>${R$(m.resultado)}</b></td><td>${pct(m.cobertura)}</td></tr>`).join('');
+  const it = (arr) => (arr || []).filter(x => x.valor).map(x => `<div class="row"><span>${esc(x.nome)}${x.obs ? ` <span class="tag">${esc(x.obs)}</span>` : ''}</span><b>${R$(x.valor)}</b></div>`).join('');
+  return `<div class="card"><h2>Fluxo projetado · ${nomeMes(a.mes || ms[0].mes)}</h2>
+    <div class="kpis" style="margin:0">
+      <div class="kpi"><small>Saídas já definidas</small><b>${R$(a.saidas)}</b><span>compromissos do mês</span></div>
+      <div class="kpi"><small>Entradas certas</small><b>${R$(a.entradasCertas)}</b><span>locações e vendas</span></div>
+      <div class="kpi"><small>Cobertura sem frete</small><b class="${clsRitmo(a.coberturaCerta)}">${pct(a.coberturaCerta)}</b><span>das saídas</span></div>
+      <div class="kpi"><small>Frete precisa render</small><b>${R$(a.freteNecessario)}</b><span>para fechar o mês</span></div></div></div>
+    <div class="card"><h2>Entradas × saídas por mês</h2><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Entradas e saídas por mês"><line x1="0" y1="${base}" x2="${W}" y2="${base}" stroke="#D9D6CC"/>${barras}</svg>
+    <div class="foot" style="margin:0"><span class="c-ok">■</span> entradas (máx. ${mil(max)}) &nbsp; <span class="c-err">■</span> saídas já definidas</div>
+    <table class="t" style="margin-top:8px"><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Resultado</th><th>Cobertura certas</th></tr>${linhas}</table></div>
+    <div class="card"><h2>O que entra em ${nomeMes(a.mes || ms[0].mes)}</h2>${it(f.entradas)}<div class="row"><span><b>Total de entradas</b></span><b>${R$(a.totalEntradas)}</b></div></div>
+    <div class="card"><h2>O que sai em ${nomeMes(a.mes || ms[0].mes)}</h2>${it(f.saidas)}<div class="row"><span><b>Total de saídas</b></span><b>${R$(a.saidas)}</b></div></div>
+    ${f.nota ? `<div class="foot">${esc(f.nota)}</div>` : ''}
+    ${r.publicado.em ? `<div class="foot">Publicado em ${dHora(r.publicado.em)}${r.publicado.por ? ' por ' + esc(r.publicado.por) : ''}. Mostra o que já está definido; custos do dia a dia do frete (diesel, pedágio, peças) não entram.</div>` : ''}`;
+}
+
 let tipoLista = 'frete';
 async function telaLista() {
   $('#app').innerHTML = `<div class="grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:10px">${Object.keys(NOMES).map(t => `<button class="btn ${t === tipoLista ? '' : 'sec'}" style="margin:0;padding:10px 2px;font-size:12px" data-t="${t}">${NOMES[t]}</button>`).join('')}</div><div id="itens" class="card"><span class="mut">Carregando…</span></div>`;
@@ -293,13 +367,33 @@ async function telaLista() {
 }
 /* ----- admin ----- */
 async function telaAdmin() {
-  $('#app').innerHTML = `<div class="card"><h2>Exportar dados</h2><p class="mut" style="margin-top:0">Baixa um arquivo CSV de cada tipo, com tudo (inclusive cancelados). É o arquivo que vai para a planilha.</p>
+  $('#app').innerHTML = `    <div class="card"><h2>Metas e saldos do painel</h2><p class="mut" style="margin-top:0">Meta de frete do mês e saldo pendente de cada cliente. O saldo é abatido sozinho pelos recebimentos lançados depois da data informada.</p><div id="pmBox"><span class="mut">Carregando…</span></div></div>
+    <div class="card"><h2>Exportar dados</h2><p class="mut" style="margin-top:0">Baixa um arquivo CSV de cada tipo, com tudo (inclusive cancelados). É o arquivo que vai para a planilha.</p>
     <div class="grid">${Object.keys(NOMES).map(t => `<button class="btn sec" style="margin:0" data-x="${t}">${NOMES[t]}</button>`).join('')}</div></div>
     <div class="card"><h2>Importar do WhatsApp ou carga inicial</h2>
     <label>Tipo</label><select id="iTipo">${Object.keys(NOMES).map(t => `<option value="${t}">${NOMES[t]}</option>`).join('')}</select>
     <label>Origem dos dados</label><select id="iFonte"><option value="wpp">WhatsApp (confere duplicados, entra “a conferir”)</option><option value="carga">Carga inicial (grava como está)</option></select>
     <label>Linhas (JSON gerado pelo Claude)</label><textarea id="iJson" class="code" placeholder='[{"data":"2026-11-24","contratante":"MIGRAR","valor":3680}]'></textarea>
     <div id="iRes"></div><button class="btn" id="bImp">Importar</button></div>`;
+
+  (async () => {
+    let p = null; try { p = await api({ action: 'painel', mes: hojeISO().slice(0, 7) }); } catch (e) {}
+    if (!$('#pmBox')) return; if (!p || !p.ok || !p.metas) { $('#pmBox').innerHTML = aviso('Sem conexão. Tente de novo mais tarde.', 'w'); return; }
+    const nomes = Object.keys(p.metas.vencido).filter(n => n !== 'Outro cliente'), mt = p.metas;
+    $('#pmBox').innerHTML = `<label>Meta de frete do mês (R$)</label><input id="pm_total" inputmode="decimal" value="${mt.total ? String(mt.total).replace('.', ',') : ''}" placeholder="100.000,00">
+      ${nomes.map((n, i) => `<label>Saldo pendente de ${esc(n)} (R$)</label><input data-pv="${esc(n)}" inputmode="decimal" value="${mt.vencido[n] ? String(mt.vencido[n]).replace('.', ',') : ''}" placeholder="0,00">`).join('')}
+      <label>Saldo informado em (data base)</label><input id="pm_data" type="date" value="${p.vencidoBaseData || hojeISO()}" max="${hojeISO()}">
+      <div id="pmRes"></div><button class="btn" id="bPm">Salvar no painel</button>`;
+    $('#bPm').onclick = async () => {
+      const itens = {}; const tot = parseBR($('#pm_total').value); if (!isNaN(tot)) itens.meta_total = tot;
+      document.querySelectorAll('[data-pv]').forEach(i => { const v = parseBR(i.value); itens['vencido_' + i.dataset.pv] = isNaN(v) ? 0 : v; });
+      itens.vencido_base_data = $('#pm_data').value; itens.publicado_por = 'Vinicius';
+      $('#bPm').disabled = true; $('#pmRes').innerHTML = aviso('Salvando…', 'w');
+      try { const j = await api({ action: 'publicar', itens }); $('#pmRes').innerHTML = j.ok ? aviso('Salvo. O painel já mostra os novos valores.', 'ok') : aviso(esc(j.erro), 'e'); if (j.ok) ls.del('painel_' + hojeISO().slice(0, 7)); }
+      catch (e) { $('#pmRes').innerHTML = aviso('Sem conexão. Nada foi salvo.', 'e'); }
+      $('#bPm').disabled = false;
+    };
+  })();
   document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => exportarCSV(b.dataset.x));
   $('#bImp').onclick = async () => {
     let linhas; try { linhas = JSON.parse($('#iJson').value); if (!Array.isArray(linhas)) throw 0; } catch (e) { $('#iRes').innerHTML = aviso('O texto não é uma lista JSON válida.', 'e'); return; }
@@ -343,7 +437,7 @@ async function carregarListas() {
 function sair(forcado) { ls.del('token'); ls.del('perfil'); SESSAO = { token: '', perfil: '' }; telaLogin(forcado ? 'Código inválido ou trocado. Entre de novo.' : ''); }
 function ir(v) {
   document.querySelectorAll('nav.bottom button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  if (v === 'home') telaHome(); else if (v === 'lista') telaLista(); else if (v === 'admin') telaAdmin(); else if (v === 'sair') { if (confirm('Sair deste aparelho?')) sair(); else ir('home'); }
+  if (v === 'home') telaHome(); else if (v === 'painel') telaPainel(); else if (v === 'lista') telaLista(); else if (v === 'admin') telaAdmin(); else if (v === 'sair') { if (confirm('Sair deste aparelho?')) sair(); else ir('home'); }
 }
 function iniciar() {
   $('#nav').classList.remove('hide'); $('#navAdmin').classList.toggle('hide', SESSAO.perfil !== 'admin');
